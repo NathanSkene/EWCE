@@ -25,14 +25,27 @@ calculate_meanexp_for_level <- function(ctd_oneLevel,
         )
     } else {
         # Sum reads in each cell type
-        mm <- stats::model.matrix(~ 0 + ctd_oneLevel$annot)
-        colnames(mm) <- names(table(ctd_oneLevel$annot))
-        mat.summary.mm1 <- expMatrix %*% mm
-
-        # Divide by the number of cells to get the mean
-        cellCounts <- table(ctd_oneLevel$annot)
-        for (i in seq_len(dim(mat.summary.mm1)[2])) {
-            mat.summary.mm1[, i] <- mat.summary.mm1[, i] / cellCounts[i]
+        if (is_delayed_array(expMatrix)) {
+            mm <- stats::model.matrix(~ 0 + ctd_oneLevel$annot)
+            colnames(mm) <- names(table(ctd_oneLevel$annot))
+            mat.summary.mm1 <- expMatrix %*% mm
+            cellCounts <- table(ctd_oneLevel$annot)
+            for (i in seq_len(dim(mat.summary.mm1)[2])) {
+                mat.summary.mm1[, i] <- mat.summary.mm1[, i] / cellCounts[i]
+            }
+        } else {
+            f <- factor(ctd_oneLevel$annot)
+            ct_levels <- levels(f)
+            mm <- Matrix::sparseMatrix(
+                i = seq_along(f),
+                j = as.integer(f),
+                x = 1,
+                dims = c(length(f), length(ct_levels)),
+                dimnames = list(NULL, ct_levels)
+            )
+            cellCounts <- as.numeric(tabulate(f, nbins = length(ct_levels)))
+            mat.summary.mm1 <- (expMatrix %*% mm) %*% Matrix::Diagonal(x = 1 / cellCounts)
+            colnames(mat.summary.mm1) <- ct_levels
         }
         ctd_oneLevel$mean_exp <- to_sparse_matrix(
             exp = mat.summary.mm1,
