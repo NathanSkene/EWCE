@@ -17,10 +17,18 @@ calculate_specificity_for_level <- function(ctd_oneLevel,
         messager(matrix_name, "not found in ctd_oneLevel.", v = verbose)
     }
     expMatrix <- ctd_oneLevel[[matrix_name]]
-    normalised_meanExp <- Matrix::t(Matrix::t(expMatrix) *
-        (1 / colSums(expMatrix)))
-    spec <- normalised_meanExp /
-        (apply(normalised_meanExp, 1, sum, na.rm = TRUE) + 1e-12)
+    if (is_delayed_array(expMatrix)) {
+        normalised_meanExp <- Matrix::t(Matrix::t(expMatrix) *
+            (1 / colSums(expMatrix)))
+        spec <- normalised_meanExp /
+            (apply(normalised_meanExp, 1, sum, na.rm = TRUE) + 1e-12)
+    } else {
+        col_sums <- Matrix::colSums(expMatrix)
+        normalised_meanExp <- expMatrix %*% Matrix::Diagonal(x = 1 / col_sums)
+        row_sums <- Matrix::rowSums(normalised_meanExp, na.rm = TRUE)
+        spec <- Matrix::Diagonal(x = 1 / (row_sums + 1e-12)) %*% normalised_meanExp
+        dimnames(spec) <- dimnames(expMatrix)
+    }
     ctd_oneLevel$specificity <- to_sparse_matrix(
         exp = spec,
         as_sparse = as_sparse,

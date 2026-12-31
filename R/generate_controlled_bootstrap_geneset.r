@@ -61,50 +61,44 @@ generate_controlled_bootstrap_geneset <- function(hits,
     ct_deciles <- ct_deciles[-dim(ct_deciles)[1], , drop = FALSE]
 
     # For each gene, find its specificity in each controlled cell type
+    spec_mat <- sct_data[[annotLevel]]$specificity
+    gene_names <- rownames(spec_mat)
     eachGeneSP <- matrix(0,
-        nrow = dim(sct_data[[annotLevel]]$specificity)[1],
+        nrow = nrow(spec_mat),
         ncol = length(controlledCT)
     )
-    rownames(eachGeneSP) <- rownames(sct_data[[annotLevel]]$specificity)
+    rownames(eachGeneSP) <- gene_names
     colnames(eachGeneSP) <- controlledCT
     for (cCT in controlledCT) {
-        for (gg in rownames(eachGeneSP)) {
-            geneSpecificity <- sct_data[[annotLevel]]$specificity[gg, cCT]
-            whichIDX <- sort(which(ct_deciles[, cCT] < geneSpecificity),
-                decreasing = TRUE
-            )[1]
-            if (is.na(whichIDX)) {
-                whichIDX <- 1
-            }
-            eachGeneSP[gg, cCT] <- ct_deciles[whichIDX, cCT]
-        }
+        breaks_c <- ct_deciles[, cCT]
+        spec_col <- as.numeric(spec_mat[, cCT])
+        idx <- findInterval(spec_col, breaks_c, left.open = TRUE)
+        idx[idx < 1L] <- 1L
+        eachGeneSP[, cCT] <- breaks_c[idx]
     }
-    collapseEntries <- function(x) {
-        y <- paste(x, collapse = ",")
-        return(y)
+    if (length(controlledCT) == 1L) {
+        eachGeneBOX <- as.character(eachGeneSP[, 1L])
+    } else {
+        eachGeneBOX <- do.call(paste, c(as.data.frame(eachGeneSP), sep = ","))
     }
-    eachGeneBOX <- apply(eachGeneSP, 1, collapseEntries)
+    names(eachGeneBOX) <- gene_names
 
-    boxes_present <- unique(eachGeneBOX)
+    box_genes <- split(gene_names, eachGeneBOX)
     boxes_present_inHits <- table(eachGeneBOX[hits])
     # For each box, sample the number of genes as is present in
     # hits in that box
-    minCount <- 0
+    parts <- vector("list", length(boxes_present_inHits))
     for (i in seq_len(length(boxes_present_inHits))) {
         boxName <- names(boxes_present_inHits[i])
         boxFreqInHits <- boxes_present_inHits[i]
-        allGenesInBox <- names(eachGeneBOX[eachGeneBOX == boxName])
+        allGenesInBox <- box_genes[[boxName]]
         decile_boot <- replicate(reps, sample(allGenesInBox, boxFreqInHits))
-        minCount <- minCount + 1
-        if (minCount == 1) {
-            controlled_bootstrap_set <- decile_boot
-        } else {
-            controlled_bootstrap_set <- rbind(
-                controlled_bootstrap_set,
-                decile_boot
-            )
+        if (!is.matrix(decile_boot)) {
+            decile_boot <- matrix(decile_boot, nrow = boxFreqInHits, ncol = reps)
         }
+        parts[[i]] <- decile_boot
     }
+    controlled_bootstrap_set <- do.call(rbind, parts)
 
     return(controlled_bootstrap_set)
 }
