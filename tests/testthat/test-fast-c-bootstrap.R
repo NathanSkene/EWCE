@@ -63,10 +63,49 @@ test_that("fast C bootstrap and sparse CTD helpers match reference semantics", {
         data.table::rbindlist(lapply(bl, function(x) x$celltypes)),
         rownames = paste0("rep", seq_len(40L))
     )
-    expect_equal(res_fast$bootstrap_data, ref_boot, tolerance = 1e-12)
-    expect_equal(dimnames(res_fast$bootstrap_data), dimnames(ref_boot))
+    expect_identical(res_fast$bootstrap_data, ref_boot)
+    expect_identical(dimnames(res_fast$bootstrap_data), dimnames(ref_boot))
     expect_true(data.table::is.data.table(res_fast$gene_data))
     expect_equal(nrow(res_fast$gene_data), length(hits) * n_ct)
+
+    # Exact bit-for-bit gene_data$boot parity against pure-R compute_gene_scores()
+    set.seed(99)
+    res_gene_fast <- EWCE:::get_summed_proportions(
+        hits = hits,
+        sct_data = sct_data,
+        annotLevel = 1L,
+        reps = 40L,
+        no_cores = 1L,
+        geneSizeControl = FALSE,
+        controlledCT = NULL,
+        store_gene_data = TRUE,
+        verbose = FALSE
+    )
+    rng_fast <- .Random.seed
+    set.seed(99)
+    bl_gene <- EWCE:::get_summed_proportions_iterate(
+        reps = 40L,
+        geneSizeControl = FALSE,
+        control_network = NULL,
+        controlledCT = NULL,
+        controlled_bootstrap_set = NULL,
+        combinedGenes = genes,
+        hits = hits,
+        sct_data = sct_data,
+        annotLevel = 1L,
+        no_cores = 1L
+    )
+    ref_gene_data <- EWCE:::compute_gene_scores(
+        sct_data = sct_data,
+        annotLevel = 1L,
+        bootstrap_list = bl_gene,
+        hits = hits,
+        combinedGenes = genes,
+        verbose = FALSE
+    )
+    rng_ref <- .Random.seed
+    expect_identical(as.data.frame(res_gene_fast$gene_data), as.data.frame(ref_gene_data))
+    expect_identical(rng_fast, rng_ref)
 
     # Duplicate-gene deduplication parity (matches geneSizeControl sampling with replacement)
     set.seed(7)
@@ -103,7 +142,7 @@ test_that("fast C bootstrap and sparse CTD helpers match reference semantics", {
         data.table::rbindlist(lapply(bl_dup, function(x) x$celltypes)),
         rownames = paste0("rep", seq_len(40L))
     )
-    expect_equal(res_dup$bootstrap_data, ref_dup, tolerance = 1e-12)
+    expect_identical(res_dup$bootstrap_data, ref_dup)
 
     # Controlled bootstrap geneset and list network return valid shapes
     set.seed(11)
